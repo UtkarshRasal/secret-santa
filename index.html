@@ -17,6 +17,7 @@
     <a class="brand" href="./" aria-label="Secret Santa home"><span class="brand-mark">✳</span><span>secret<span class="brand-light">santa</span></span></a>
     <span class="top-note"><span class="live-dot"></span> A little holiday magic</span>
   </header>
+
   <main id="app" class="shell">
     <section id="organizerView" class="view hidden">
       <div class="hero-copy">
@@ -24,6 +25,7 @@
         <h1>Make it merry.<br><em>Keep it secret.</em></h1>
         <p class="intro">Bring your people together for a little mystery, a thoughtful gift, and a whole lot of Christmas cheer.</p>
       </div>
+
       <section class="panel setup-panel" id="setupPanel">
         <div class="panel-heading"><div><p class="eyebrow">01 / THE GUEST LIST</p><h2>Who's in the workshop?</h2></div><span class="heading-icon">🎄</span></div>
         <label class="field-label" for="eventName">Give your exchange a name</label>
@@ -31,44 +33,37 @@
         <div class="field-row"><label class="field-label" for="names">Add everyone joining <span>one name per line</span></label><span id="nameCount" class="count-pill">0 people</span></div>
         <textarea id="names" class="text-input names-input" rows="7" placeholder="Aarav&#10;Maya&#10;Rohan&#10;Isha"></textarea>
         <div class="hint"><span>✦</span> Add at least 2 people. Names must be unique.</div>
-        <label class="field-label" for="jsonbinKey">JSONBin master key <span>used only to create this event</span></label>
-        <input id="jsonbinKey" class="text-input" type="password" autocomplete="off" placeholder="Paste your JSONBin Master Key">\n        <label class="field-label" for="jsonbinAccessKey">Restricted JSONBin Access Key <span>create with Bins Read + Update</span></label>\n        <input id="jsonbinAccessKey" class="text-input" type="password" autocomplete="off" placeholder="Paste your restricted Access Key">
-        <p class="small-print">The Master Key is used only to create this private bin. A restricted Access Key is included in the common link so participants can read and update registrations. Anyone with that link can access the event data.</p>
         <button id="generateBtn" class="button button-primary button-wide"><span>Shuffle the magic</span><span class="button-sparkle">✧</span></button>
         <p id="setupError" class="error-message" role="alert"></p>
       </section>
+
       <section id="resultsPanel" class="panel results-panel hidden">
         <div class="results-head"><div><p class="eyebrow">02 / THE DRAW IS READY</p><h2>Your secret list is made.</h2><p class="muted">Every person has one unique recipient. No one gets themselves.</p></div><span class="heading-icon">🎁</span></div>
-        <div class="notice"><span>🔗</span><div><strong>One link for everyone.</strong><br><span>Share this common link. Each participant enters their name and creates their own PIN. You will not be shown anyone's PIN.</span></div></div>
-        <label class="field-label" for="commonLink">Common participant link</label>
-        <div class="copy-link-row"><input id="commonLink" class="text-input" readonly><button id="copyLinkBtn" class="mini-button">Copy link</button></div>
+        <div class="notice"><span>🔐</span><div><strong>Keep the workshop private.</strong><br><span>Your full assignment list is saved only in this browser. Don't share this device or its browser storage with participants.</span></div></div>
         <div id="inviteList" class="invite-list"></div>
-        <div class="action-row"><button id="refreshBtn" class="button button-secondary">Refresh registrations</button><button id="newDrawBtn" class="button button-quiet">Start a new draw</button></div>
-        <p class="small-print">PINs are never displayed to the organizer or stored in plain text. Because this uses a public JSONBin, the assignment data itself is not private from someone inspecting the shared record.</p>
+        <div class="action-row"><button id="copyAllBtn" class="button button-secondary">Copy all invitations</button><button id="newDrawBtn" class="button button-quiet">Start a new draw</button></div>
+        <p class="small-print">Each person receives a private link and a separate PIN. Send them separately. The link alone does not reveal the recipient.</p>
       </section>
       <footer class="footer">MADE FOR FRIENDS, FAMILY & FESTIVE CHAOS <span>✦</span></footer>
     </section>
+
     <section id="participantView" class="view participant-view hidden">
       <div class="participant-hero">
         <div class="ornament">✦</div><p class="eyebrow">A VERY IMPORTANT LITTLE SECRET</p>
         <h1 id="participantTitle">The magic<br><em>is waiting.</em></h1>
-        <p class="intro" id="participantIntro">Enter your name and create a private PIN to keep your assignment for later.</p>
+        <p class="intro">Your Secret Santa surprise is wrapped up and waiting. Only you should open it.</p>
       </div>
       <section class="panel reveal-panel">
         <div id="giftClosed" class="gift-art" aria-hidden="true"><div class="gift-glow"></div><div class="gift-box"><div class="gift-lid"></div><div class="gift-ribbon-v"></div><div class="gift-ribbon-h"></div><div class="gift-bow bow-left"></div><div class="gift-bow bow-right"></div></div><div class="gift-spark spark-a">✦</div><div class="gift-spark spark-b">✧</div><div class="gift-spark spark-c">✦</div></div>
         <div id="pinStep">
           <p class="eyebrow centered">YOUR PRIVATE INVITATION</p>
-          <h2>Find your surprise</h2>
-          <p class="muted centered">Use your full name exactly as the organizer entered it.</p>
-          <label class="field-label" for="participantName">Your full name</label>
-          <input id="participantName" class="text-input" autocomplete="name" placeholder="Enter your name">
-          <label class="field-label" for="pinInput">Create or enter your PIN</label>
-          <input id="pinInput" class="text-input pin-input" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="At least 6 characters">
-          <label class="field-label" for="pinConfirm">Confirm PIN <span>only needed the first time</span></label>
-          <input id="pinConfirm" class="text-input pin-input" type="password" autocomplete="new-password" placeholder="Re-enter your PIN">
-          <button id="revealBtn" class="button button-primary button-wide">Set my PIN & unwrap <span>→</span></button>
+          <h2>Unlock your surprise</h2>
+          <p class="muted centered">Enter the private PIN the organizer sent you separately.</p>
+          <label class="field-label" for="pinInput">Your secret PIN</label>
+          <input id="pinInput" class="text-input pin-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your PIN">
+          <button id="revealBtn" class="button button-primary button-wide">Unwrap my surprise <span>→</span></button>
           <p id="pinError" class="error-message" role="alert"></p>
-          <p class="small-print centered">Choose a PIN you can remember. The organizer cannot recover it.</p>
+          <p class="small-print centered">Your PIN is used in this browser to unlock your encrypted assignment.</p>
         </div>
         <div id="revealResult" class="reveal-result hidden" aria-live="polite">
           <p class="eyebrow centered">YOUR SECRET SANTA PERSON IS</p>
@@ -76,14 +71,15 @@
           <h2 id="recipientName" class="recipient-name">Someone wonderful</h2>
           <p class="reveal-message">Your mission: make their holiday a little brighter. Keep it under wraps! 🤫</p>
           <div class="revealed-stamp">OFFICIALLY UNWRAPPED</div>
-          <p class="small-print centered">Use the same name and PIN next time to reveal the same person.</p>
+          <p class="small-print centered">Take a screenshot or remember your person. This invitation will always reveal the same name.</p>
         </div>
       </section>
       <footer class="footer">YOUR SECRET IS SAFE WITH YOU <span>✦</span></footer>
     </section>
+
     <section id="invalidView" class="view participant-view hidden">
-      <div class="participant-hero"><div class="ornament">✦</div><p class="eyebrow">OOPS, A LITTLE MIX-UP</p><h1>This invite<br><em>got lost.</em></h1><p class="intro">This common link doesn't look right. Ask your Secret Santa organizer for the latest link.</p></div>
-      <section class="panel invalid-panel"><div class="invalid-icon">🎄</div><h2>Invite not found</h2><p class="muted centered">Check that you copied the complete link.</p></section>
+      <div class="participant-hero"><div class="ornament">✦</div><p class="eyebrow">OOPS, A LITTLE MIX-UP</p><h1>This invite<br><em>got lost.</em></h1><p class="intro">This invitation link doesn't look right. Ask your Secret Santa organizer to send you a fresh one.</p></div>
+      <section class="panel invalid-panel"><div class="invalid-icon">🎄</div><h2>Invite not found</h2><p class="muted centered">Check that you copied the complete link, including everything after the # symbol.</p></section>
       <footer class="footer">MADE WITH A LITTLE CHRISTMAS MAGIC <span>✦</span></footer>
     </section>
   </main>
