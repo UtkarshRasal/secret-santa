@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const STORAGE_KEY = 'secret-santa-lite-v1';
+  const ORGANIZER_NAME = 'Utkarsh';
   const PBKDF2_ITERATIONS = 250000;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -117,6 +118,16 @@
   }
   function saveOrganizerData(data) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+  function organizerInviteError(participantName) {
+    const data = loadOrganizerData();
+    const isOrganizerBrowser = data && Array.isArray(data.invitations) && data.invitations.length > 0;
+    if (!isOrganizerBrowser) return null;
+
+    const normalize = value => String(value || '').trim().normalize('NFKC').toLocaleLowerCase();
+    if (normalize(participantName) === normalize(ORGANIZER_NAME)) return null;
+
+    return `This invitation belongs to ${participantName}, not ${ORGANIZER_NAME}. Please open your own invitation.`;
   }
   function normalizeNames(raw) {
     const names = raw.split(/\r?\n/).map(n => n.trim()).filter(Boolean);
@@ -266,6 +277,14 @@
       const btn = $('revealBtn'); btn.disabled = true; btn.textContent = 'Unwrapping…';
       try {
         const payload = await decryptInvitation(envelope, pin);
+        const accessError = organizerInviteError(payload.participant);
+        if (accessError) {
+          $('pinError').textContent = accessError;
+          $('pinInput').disabled = true;
+          btn.disabled = true;
+          btn.textContent = 'Not your invitation';
+          return;
+        }
         $('participantTitle').innerHTML = `A little gift.<br><em>A lovely secret.</em>`;
         $('recipientName').textContent = payload.recipient;
         $('pinStep').classList.add('hidden');
@@ -285,9 +304,17 @@
     try {
       const cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
       if (cached && cached.recipient) {
-        $('participantTitle').innerHTML = `A little gift.<br><em>A lovely secret.</em>`;
-        $('recipientName').textContent = cached.recipient;
-        $('pinStep').classList.add('hidden'); $('giftClosed').classList.add('hidden'); $('revealResult').classList.remove('hidden');
+        const accessError = organizerInviteError(cached.participant);
+        if (accessError) {
+          $('pinError').textContent = accessError;
+          $('pinInput').disabled = true;
+          $('revealBtn').disabled = true;
+          $('revealBtn').textContent = 'Not your invitation';
+        } else {
+          $('participantTitle').innerHTML = `A little gift.<br><em>A lovely secret.</em>`;
+          $('recipientName').textContent = cached.recipient;
+          $('pinStep').classList.add('hidden'); $('giftClosed').classList.add('hidden'); $('revealResult').classList.remove('hidden');
+        }
       }
     } catch { /* Ignore unavailable/corrupt session storage. */ }
   }
