@@ -32,8 +32,8 @@
         <textarea id="names" class="text-input names-input" rows="7" placeholder="Aarav&#10;Maya&#10;Rohan&#10;Isha"></textarea>
         <div class="hint"><span>✦</span> Add at least 2 people. Names must be unique.</div>
         <label class="field-label" for="jsonbinKey">JSONBin master key <span>used only to create this event</span></label>
-        <input id="jsonbinKey" class="text-input" type="password" autocomplete="off" placeholder="Paste your JSONBin API key">
-        <p class="small-print">The key is used once to create the shared bin. It is not saved or included in the participant link. The shared bin is public; anyone with its link can inspect its contents.</p>
+        <input id="jsonbinKey" class="text-input" type="password" autocomplete="off" placeholder="Paste your JSONBin Master Key">\n        <label class="field-label" for="jsonbinAccessKey">Restricted JSONBin Access Key <span>create with Bins Read + Update</span></label>\n        <input id="jsonbinAccessKey" class="text-input" type="password" autocomplete="off" placeholder="Paste your restricted Access Key">
+        <p class="small-print">The Master Key is used only to create this private bin. A restricted Access Key is included in the common link so participants can read and update registrations. Anyone with that link can access the event data.</p>
         <button id="generateBtn" class="button button-primary button-wide"><span>Shuffle the magic</span><span class="button-sparkle">✧</span></button>
         <p id="setupError" class="error-message" role="alert"></p>
       </section>
