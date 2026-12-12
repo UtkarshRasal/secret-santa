@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10251f">
+  <meta name="description" content="A little mystery, a lot of Christmas magic. Create a private Secret Santa draw.">
+  <title>Secret Santa — A little mystery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Secret Santa home"><span class="brand-mark">✳</span><span>secret<span class="brand-light">santa</span></span></a>
+    <span class="top-note"><span class="live-dot"></span> A little holiday magic</span>
+  </header>
+
+  <main id="app" class="shell">
+    <section id="organizerView" class="view hidden">
+      <div class="hero-copy">
+        <p class="eyebrow">THE MOST WONDERFUL LITTLE TRADITION</p>
+        <h1>Make it merry.<br><em>Keep it secret.</em></h1>
+        <p class="intro">Bring your people together for a little mystery, a thoughtful gift, and a whole lot of Christmas cheer.</p>
+      </div>
+
+      <section class="panel setup-panel" id="setupPanel">
+        <div class="panel-heading"><div><p class="eyebrow">01 / THE GUEST LIST</p><h2>Who's in the workshop?</h2></div><span class="heading-icon">🎄</span></div>
+        <label class="field-label" for="eventName">Give your exchange a name</label>
+        <input id="eventName" class="text-input" maxlength="70" placeholder="e.g. The Office Christmas Surprise" value="Secret Santa 2026">
+        <div class="field-row"><label class="field-label" for="names">Add everyone joining <span>one name per line</span></label><span id="nameCount" class="count-pill">0 people</span></div>
+        <textarea id="names" class="text-input names-input" rows="7" placeholder="Aarav&#10;Maya&#10;Rohan&#10;Isha"></textarea>
+        <div class="hint"><span>✦</span> Add at least 2 people. Names must be unique.</div>
+        <button id="generateBtn" class="button button-primary button-wide"><span>Shuffle the magic</span><span class="button-sparkle">✧</span></button>
+        <p id="setupError" class="error-message" role="alert"></p>
+      </section>
+
+      <section id="resultsPanel" class="panel results-panel hidden">
+        <div class="results-head"><div><p class="eyebrow">02 / THE DRAW IS READY</p><h2>Your secret list is made.</h2><p class="muted">Every person has one unique recipient. No one gets themselves.</p></div><span class="heading-icon">🎁</span></div>
+        <div class="notice"><span>🔐</span><div><strong>Keep the workshop private.</strong><br><span>Your full assignment list is saved only in this browser. Don't share this device or its browser storage with participants.</span></div></div>
+        <div id="inviteList" class="invite-list"></div>
+        <div class="action-row"><button id="copyAllBtn" class="button button-secondary">Copy all invitations</button><button id="newDrawBtn" class="button button-quiet">Start a new draw</button></div>
+        <p class="small-print">Each person receives a private link and a separate PIN. Send them separately. The link alone does not reveal the recipient.</p>
+      </section>
+      <footer class="footer">MADE FOR FRIENDS, FAMILY & FESTIVE CHAOS <span>✦</span></footer>
+    </section>
+
+    <section id="participantView" class="view participant-view hidden">
+      <div class="participant-hero">
+        <div class="ornament">✦</div><p class="eyebrow">A VERY IMPORTANT LITTLE SECRET</p>
+        <h1 id="participantTitle">The magic<br><em>is waiting.</em></h1>
+        <p class="intro">Your Secret Santa surprise is wrapped up and waiting. Only you should open it.</p>
+      </div>
+      <section class="panel reveal-panel">
+        <div id="giftClosed" class="gift-art" aria-hidden="true"><div class="gift-glow"></div><div class="gift-box"><div class="gift-lid"></div><div class="gift-ribbon-v"></div><div class="gift-ribbon-h"></div><div class="gift-bow bow-left"></div><div class="gift-bow bow-right"></div></div><div class="gift-spark spark-a">✦</div><div class="gift-spark spark-b">✧</div><div class="gift-spark spark-c">✦</div></div>
+        <div id="pinStep">
+          <p class="eyebrow centered">YOUR PRIVATE INVITATION</p>
+          <h2>Unlock your surprise</h2>
+          <p class="muted centered">Enter the private PIN the organizer sent you separately.</p>
+          <label class="field-label" for="pinInput">Your secret PIN</label>
+          <input id="pinInput" class="text-input pin-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your PIN">
+          <button id="revealBtn" class="button button-primary button-wide">Unwrap my surprise <span>→</span></button>
+          <p id="pinError" class="error-message" role="alert"></p>
+          <p class="small-print centered">Your PIN is used in this browser to unlock your encrypted assignment.</p>
+        </div>
+        <div id="revealResult" class="reveal-result hidden" aria-live="polite">
+          <p class="eyebrow centered">YOUR SECRET SANTA PERSON IS</p>
+          <div class="recipient-confetti">✦　✧　✦</div>
+          <h2 id="recipientName" class="recipient-name">Someone wonderful</h2>
+          <p class="reveal-message">Your mission: make their holiday a little brighter. Keep it under wraps! 🤫</p>
+          <div class="revealed-stamp">OFFICIALLY UNWRAPPED</div>
+          <p class="small-print centered">Take a screenshot or remember your person. This invitation will always reveal the same name.</p>
+        </div>
+      </section>
+      <footer class="footer">YOUR SECRET IS SAFE WITH YOU <span>✦</span></footer>
+    </section>
+
+    <section id="invalidView" class="view participant-view hidden">
+      <div class="participant-hero"><div class="ornament">✦</div><p class="eyebrow">OOPS, A LITTLE MIX-UP</p><h1>This invite<br><em>got lost.</em></h1><p class="intro">This invitation link doesn't look right. Ask your Secret Santa organizer to send you a fresh one.</p></div>
+      <section class="panel invalid-panel"><div class="invalid-icon">🎄</div><h2>Invite not found</h2><p class="muted centered">Check that you copied the complete link, including everything after the # symbol.</p></section>
+      <footer class="footer">MADE WITH A LITTLE CHRISTMAS MAGIC <span>✦</span></footer>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="script.js"></script>
+</body>
+</html>
