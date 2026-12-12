@@ -1,13 +1,11 @@
 (() => {
   'use strict';
-  const API = 'https://api.jsonbin.io/v3/b';
-  const ITERATIONS = 250000;
+  const STORAGE_KEY = 'secret-santa-lite-v1';
+  const PBKDF2_ITERATIONS = 250000;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
-  const $ = id => document.getElementById(id);
+  const $ = (id) => document.getElementById(id);
   let toastTimer;
-  let eventConfig = null;
-  let organizerData = null;
 
   const organizerView = $('organizerView');
   const participantView = $('participantView');
@@ -28,6 +26,11 @@
     let binary = '';
     bytes.forEach(b => binary += String.fromCharCode(b));
     return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+  function base64UrlToBytes(value) {
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+    const binary = atob(base64);
+    return Uint8Array.from(binary, c => c.charCodeAt(0));
   }
   function randomBytes(length) {
     const bytes = new Uint8Array(length);
@@ -50,6 +53,8 @@
     return result;
   }
   function createDerangement(participants) {
+    // Uniformly sample shuffled permutations until no participant is matched to themselves.
+    // This is practical for the small groups typical of a friends-and-family draw.
     for (let attempt = 0; attempt < 100000; attempt++) {
       const recipients = secureShuffle(participants);
       if (recipients.every((person, index) => person.id !== participants[index].id)) {
@@ -58,75 +63,111 @@
     }
     throw new Error('Could not create a valid draw. Please try again.');
   }
-  function newId() { return bytesToBase64Url(randomBytes(12)); }
+  function makePin() {
+    // 16 characters from an ambiguity-reduced alphabet: approximately 80 bits of entropy.
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    return Array.from(randomBytes(16), b => alphabet[b % alphabet.length]).join('');
+  }
+  async function deriveKey(pin, salt) {
+    const material = await crypto.subtle.importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+  async function encryptInvitation(payload, pin) {
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = await deriveKey(pin, salt);
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(payload)));
+    return { v: 1, s: bytesToBase64Url(salt), i: bytesToBase64Url(iv), c: bytesToBase64Url(new Uint8Array(ciphertext)) };
+  }
+  async function decryptInvitation(envelope, pin) {
+    if (!envelope || envelope.v !== 1 || !envelope.s || !envelope.i || !envelope.c) throw new Error('This invitation is incomplete.');
+    const salt = base64UrlToBytes(envelope.s);
+    const iv = base64UrlToBytes(envelope.i);
+    const ciphertext = base64UrlToBytes(envelope.c);
+    if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 17 || ciphertext.length > 4096) throw new Error('This invitation is invalid.');
+    const key = await deriveKey(pin, salt);
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    const payload = JSON.parse(decoder.decode(plaintext));
+    if (!payload || typeof payload.recipient !== 'string' || typeof payload.participant !== 'string' || typeof payload.event !== 'string') throw new Error('This invitation could not be verified.');
+    return payload;
+  }
+  function invitationUrl(envelope) {
+    const encoded = bytesToBase64Url(encoder.encode(JSON.stringify(envelope)));
+    return `${location.origin}${location.pathname}#invite=${encoded}`;
+  }
+  function parseInvitation() {
+    const match = location.hash.match(/^#invite=([A-Za-z0-9_-]+)$/);
+    if (!match) return null;
+    try {
+      const json = decoder.decode(base64UrlToBytes(match[1]));
+      const envelope = JSON.parse(json);
+      if (!envelope || envelope.v !== 1) return null;
+      return envelope;
+    } catch { return null; }
+  }
+  function loadOrganizerData() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); }
+    catch { return null; }
+  }
+  function saveOrganizerData(data) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
   function normalizeNames(raw) {
     const names = raw.split(/\r?\n/).map(n => n.trim()).filter(Boolean);
     const seen = new Set();
     for (const name of names) {
       const normalized = name.normalize('NFKC').toLocaleLowerCase();
-      if (seen.has(normalized)) throw new Error('Duplicate name: "' + name + '". Each participant needs a unique name.');
+      if (seen.has(normalized)) throw new Error(`Duplicate name: “${name}”. Each participant needs a unique name.`);
       seen.add(normalized);
     }
     if (names.length < 2) throw new Error('Add at least two participants to create a Secret Santa draw.');
-    if (names.length > 100) throw new Error('Please keep the guest list to 100 people or fewer.');
+    if (names.length > 100) throw new Error('For this lightweight version, please keep the guest list to 100 people or fewer.');
     return names;
   }
-  async function pinDigest(pin, salt) {
-    const material = await crypto.subtle.importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' }, material, 256
-    );
-    return bytesToBase64Url(new Uint8Array(bits));
-  }
-  async function apiRequest(url, options = {}) {
-    const response = await fetch(url, options);
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.message || 'JSONBin request failed (' + response.status + ').');
-    return body;
-  }
-  async function readEvent(config) {
-    const response = await apiRequest(API + '/' + encodeURIComponent(config.binId) + '/latest');
-    const record = response.record;
-    if (!record || record.version !== 2 || !Array.isArray(record.participants)) {
-      throw new Error('This Secret Santa event is invalid or uses an unsupported format.');
+  function newId() { return bytesToBase64Url(randomBytes(12)); }
+
+  function renderOrganizer() {
+    showView(organizerView);
+    const data = loadOrganizerData();
+    if (data && Array.isArray(data.invitations) && data.invitations.length) {
+      $('eventName').value = data.eventName || 'Secret Santa';
+      $('names').value = data.participants.map(p => p.name).join('\n');
+      $('setupPanel').classList.add('hidden');
+      $('resultsPanel').classList.remove('hidden');
+      renderInvitations(data);
+    } else {
+      $('setupPanel').classList.remove('hidden');
+      $('resultsPanel').classList.add('hidden');
     }
-    return record;
+    updateNameCount();
   }
-  async function writeEvent(config, record) {
-    await apiRequest(API + '/' + encodeURIComponent(config.binId), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Key': config.accessKey },
-      body: JSON.stringify(record)
-    });
-  }
-  function parseEventLink() {
-    const params = new URLSearchParams(location.hash.replace(/^#/, ''));
-    const binId = params.get('event');
-    const accessKey = params.get('write');
-    if (!binId || !accessKey) return null;
-    return { binId, accessKey };
-  }
-  function eventLink(config) {
-    return location.origin + location.pathname + '#event=' +
-      encodeURIComponent(config.binId) + '&write=' + encodeURIComponent(config.accessKey);
+  function updateNameCount() {
+    const count = $('names').value.split(/\r?\n/).map(n => n.trim()).filter(Boolean).length;
+    $('nameCount').textContent = `${count} ${count === 1 ? 'person' : 'people'}`;
   }
   function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   }
-  function renderOrganizer(record, config) {
-    organizerData = record;
-    $('setupPanel').classList.add('hidden');
-    $('resultsPanel').classList.remove('hidden');
-    $('commonLink').value = eventLink(config);
+  function renderInvitations(data) {
     const list = $('inviteList');
     list.innerHTML = '';
-    record.participants.forEach(person => {
+    data.invitations.forEach((invite, index) => {
       const card = document.createElement('article');
       card.className = 'invite-card';
-      card.innerHTML = '<div><div class="invite-person">' + escapeHtml(person.name) +
-        '</div><div class="invite-meta">Assigned recipient: <strong>' + escapeHtml(person.recipient) +
-        '</strong></div><div class="invite-meta">PIN status: <strong>' +
-        (person.pinHash ? 'Created' : 'Not created yet') + '</strong></div></div>';
+      card.innerHTML = `
+        <div><div class="invite-person">${escapeHtml(invite.participant)}</div>
+        <div class="invite-meta">Assigned recipient: <strong>${escapeHtml(invite.recipient)}</strong></div><div class="invite-meta">Private PIN: <span class="pin-chip">${escapeHtml(invite.pin)}</span></div></div>
+        <div class="invite-actions">
+          <button class="mini-button" data-action="link" data-index="${index}">Copy link</button>
+          <button class="mini-button" data-action="pin" data-index="${index}">Copy PIN</button>
+          <button class="mini-button whatsapp" data-action="whatsapp" data-index="${index}">WhatsApp ↗</button>
+        </div>`;
       list.appendChild(card);
     });
   }
@@ -137,45 +178,28 @@
     button.disabled = true;
     button.innerHTML = '<span>Preparing the magic…</span>';
     try {
-      if (!window.isSecureContext || !crypto.subtle) throw new Error('Open this site over HTTPS to use secure PIN hashing.');
-      const masterKey = $('jsonbinKey').value.trim();
-      const accessKey = $('jsonbinAccessKey').value.trim();
-      if (!masterKey || !accessKey) throw new Error('Enter your JSONBin Master Key and the restricted Access Key with Bins Update permission.');
+      if (!window.isSecureContext || !crypto.subtle) throw new Error('Secure browser encryption is unavailable. Open this site over HTTPS (GitHub Pages provides HTTPS).');
       const names = normalizeNames($('names').value);
       const participants = names.map(name => ({ id: newId(), name }));
       const draw = createDerangement(participants);
       const eventName = $('eventName').value.trim() || 'Secret Santa';
-      const record = {
-        version: 2,
-        eventName,
-        createdAt: new Date().toISOString(),
-        participants: draw.map(pair => ({
-          id: pair.giver.id,
-          name: pair.giver.name,
+      const invitations = [];
+      for (const pair of draw) {
+        const pin = makePin();
+        const envelope = await encryptInvitation({
+          event: eventName,
+          participant: pair.giver.name,
           recipient: pair.recipient.name,
-          pinSalt: null,
-          pinHash: null
-        }))
-      };
-      const response = await apiRequest(API, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Master-Key': masterKey,
-          'X-Bin-Private': 'false',
-          'X-Bin-Name': 'Secret Santa - ' + eventName.slice(0, 80)
-        },
-        body: JSON.stringify(record)
-      });
-      const binId = response.metadata && response.metadata.id;
-      if (!binId) throw new Error('JSONBin created a response without a bin ID.');
-      const config = { binId, accessKey };
-      const link = eventLink(config);
-      history.replaceState(null, '', link);
-      $('jsonbinKey').value = '';
-      renderOrganizer(record, config);
-      $('resultsPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      showToast('Shared draw created successfully.');
+          nonce: bytesToBase64Url(randomBytes(16))
+        }, pin);
+        invitations.push({ participant: pair.giver.name, recipient: pair.recipient.name, pin, envelope, url: invitationUrl(envelope) });
+      }
+      const data = { version: 1, eventName, createdAt: new Date().toISOString(), participants, invitations };
+      saveOrganizerData(data);
+      $('setupPanel').classList.add('hidden');
+      $('resultsPanel').classList.remove('hidden');
+      renderInvitations(data);
+      window.scrollTo({ top: $('resultsPanel').offsetTop - 20, behavior: 'smooth' });
     } catch (err) {
       error.textContent = err.message || 'Something went wrong. Please try again.';
     } finally {
@@ -183,19 +207,9 @@
       button.innerHTML = '<span>Shuffle the magic</span><span class="button-sparkle">✧</span>';
     }
   }
-  async function refreshOrganizer() {
-    if (!eventConfig) return;
-    const button = $('refreshBtn');
-    button.disabled = true;
-    try {
-      const record = await readEvent(eventConfig);
-      renderOrganizer(record, eventConfig);
-      showToast('Participant registrations refreshed.');
-    } catch (err) {
-      showToast(err.message || 'Could not refresh the event.');
-    } finally {
-      button.disabled = false;
-    }
+  function currentInvite(index) {
+    const data = loadOrganizerData();
+    return data && data.invitations && data.invitations[index];
   }
   async function copyText(text, message) {
     try {
@@ -208,89 +222,87 @@
       showToast(ok ? message : 'Copy failed. Please select and copy manually.');
     }
   }
-  async function revealAssignment() {
-    const error = $('pinError');
-    error.textContent = '';
-    const name = $('participantName').value.trim();
-    const pin = $('pinInput').value;
-    const confirmation = $('pinConfirm').value;
-    if (!name) { error.textContent = 'Enter your full name.'; return; }
-    if (pin.length < 6 || pin.length > 128) { error.textContent = 'Choose a PIN between 6 and 128 characters.'; return; }
-    const button = $('revealBtn');
-    button.disabled = true;
-    button.textContent = 'Checking your surprise…';
-    try {
-      const record = await readEvent(eventConfig);
-      const person = record.participants.find(p => p.name.normalize('NFKC').toLocaleLowerCase() === name.normalize('NFKC').toLocaleLowerCase());
-      if (!person) throw new Error('That name is not on the guest list. Check the spelling with your organizer.');
-      const saltBytes = person.pinSalt ? Uint8Array.from(atob(person.pinSalt.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4-person.pinSalt.length%4)%4)), c => c.charCodeAt(0)) : null;
-      if (person.pinHash) {
-        const digest = await pinDigest(pin, saltBytes);
-        if (digest !== person.pinHash) throw new Error('That PIN is incorrect. Try again.');
-      } else {
-        if (pin !== confirmation) throw new Error('Your PIN entries do not match.');
-        const salt = randomBytes(16);
-        person.pinSalt = bytesToBase64Url(salt);
-        person.pinHash = await pinDigest(pin, salt);
-        await writeEvent(eventConfig, record);
-        const verified = await readEvent(eventConfig);
-        const saved = verified.participants.find(p => p.id === person.id);
-        if (!saved || saved.pinHash !== person.pinHash) throw new Error('Your PIN could not be saved. Please try again.');
-      }
-      $('participantTitle').innerHTML = 'A little gift.<br><em>A lovely secret.</em>';
-      $('participantIntro').textContent = 'Your surprise is ready. Keep it under wraps!';
-      $('recipientName').textContent = person.recipient;
-      $('pinStep').classList.add('hidden');
-      $('giftClosed').classList.add('hidden');
-      $('revealResult').classList.remove('hidden');
-    } catch (err) {
-      error.textContent = err.message || 'Could not verify your PIN. Please try again.';
-      button.disabled = false;
-      button.innerHTML = 'Set my PIN & unwrap <span>→</span>';
-    }
+  function invitationMessage(invite) {
+    return `🎅 You're invited to ${loadOrganizerData()?.eventName || 'Secret Santa'}!\n\nOpen your private invitation: ${invite.url}\n\nI'll send your PIN separately. Keep both private and don't forward them! 🎁`;
   }
-  function renderParticipant(config) {
-    eventConfig = config;
+  async function handleInviteAction(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const invite = currentInvite(Number(button.dataset.index));
+    if (!invite) return;
+    const action = button.dataset.action;
+    if (action === 'link') await copyText(invite.url, `Private link copied for ${invite.participant}`);
+    if (action === 'pin') await copyText(invite.pin, `PIN copied for ${invite.participant}. Send it separately.`);
+    if (action === 'whatsapp') window.open(`https://wa.me/?text=${encodeURIComponent(invitationMessage(invite))}`, '_blank', 'noopener,noreferrer');
+  }
+  async function copyAll() {
+    const data = loadOrganizerData();
+    if (!data) return;
+    const text = data.invitations.map(i => `${i.participant}\nLink: ${i.url}\nPIN (send separately): ${i.pin}`).join('\n\n');
+    await copyText(text, 'All invitations copied. Send each link and PIN privately.');
+  }
+  function resetDraw() {
+    const confirmed = window.confirm('Start a new draw? This deletes the current assignments and invitations from this browser. Any links already shared will stop being listed here, but their encrypted contents will still work.');
+    if (!confirmed) return;
+    localStorage.removeItem(STORAGE_KEY);
+    $('resultsPanel').classList.add('hidden');
+    $('setupPanel').classList.remove('hidden');
+    $('setupError').textContent = '';
+    showToast('Ready for a fresh Secret Santa draw.');
+  }
+
+  function renderParticipant(envelope) {
     showView(participantView);
     $('pinInput').value = '';
-    $('pinConfirm').value = '';
-    $('participantName').value = '';
     $('pinError').textContent = '';
     $('pinStep').classList.remove('hidden');
-    $('giftClosed').classList.remove('hidden');
     $('revealResult').classList.add('hidden');
     $('revealBtn').disabled = false;
-    $('revealBtn').onclick = revealAssignment;
-    $('pinInput').onkeydown = event => { if (event.key === 'Enter') revealAssignment(); };
-    $('pinConfirm').onkeydown = event => { if (event.key === 'Enter') revealAssignment(); };
+    $('revealBtn').innerHTML = 'Unwrap my surprise <span>→</span>';
+    const reveal = async () => {
+      const pin = $('pinInput').value.trim();
+      $('pinError').textContent = '';
+      if (!pin) { $('pinError').textContent = 'Enter the private PIN from your organizer.'; return; }
+      const btn = $('revealBtn'); btn.disabled = true; btn.textContent = 'Unwrapping…';
+      try {
+        const payload = await decryptInvitation(envelope, pin);
+        $('participantTitle').innerHTML = `A little gift.<br><em>A lovely secret.</em>`;
+        $('recipientName').textContent = payload.recipient;
+        $('pinStep').classList.add('hidden');
+        $('giftClosed').classList.add('hidden');
+        $('revealResult').classList.remove('hidden');
+        // Remember the revealed result locally for a smooth repeat visit on this browser.
+        const cacheKey = `ss-reveal-${envelope.c.slice(0, 24)}`;
+        try { sessionStorage.setItem(cacheKey, JSON.stringify({ recipient: payload.recipient, participant: payload.participant })); } catch { /* Storage is optional; PIN can always unlock again. */ }
+      } catch {
+        $('pinError').textContent = 'That PIN didn’t unlock this invitation. Check it and try again.';
+        btn.disabled = false; btn.innerHTML = 'Unwrap my surprise <span>→</span>';
+      }
+    };
+    $('revealBtn').onclick = reveal;
+    $('pinInput').onkeydown = event => { if (event.key === 'Enter') reveal(); };
+    const cacheKey = `ss-reveal-${envelope.c.slice(0, 24)}`;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+      if (cached && cached.recipient) {
+        $('participantTitle').innerHTML = `A little gift.<br><em>A lovely secret.</em>`;
+        $('recipientName').textContent = cached.recipient;
+        $('pinStep').classList.add('hidden'); $('giftClosed').classList.add('hidden'); $('revealResult').classList.remove('hidden');
+      }
+    } catch { /* Ignore unavailable/corrupt session storage. */ }
   }
+
   function init() {
-    $('names').addEventListener('input', () => {
-      const count = $('names').value.split(/\r?\n/).map(n => n.trim()).filter(Boolean).length;
-      $('nameCount').textContent = count + ' ' + (count === 1 ? 'person' : 'people');
-    });
+    $('names').addEventListener('input', updateNameCount);
     $('generateBtn').addEventListener('click', generateDraw);
-    $('copyLinkBtn').addEventListener('click', () => $('commonLink').value && copyText($('commonLink').value, 'Common participant link copied.'));
-    $('refreshBtn').addEventListener('click', refreshOrganizer);
-    $('newDrawBtn').addEventListener('click', () => {
-      if (!confirm('Start a completely new draw? The existing shared bin will remain on JSONBin, but this page will start over.')) return;
-      history.replaceState(null, '', location.pathname);
-      eventConfig = null;
-      organizerData = null;
-      $('resultsPanel').classList.add('hidden');
-      $('setupPanel').classList.remove('hidden');
-      $('jsonbinKey').value = '';
-      $('jsonbinAccessKey').value = '';
-      $('names').value = '';
-      $('setupError').textContent = '';
-    });
-    const config = parseEventLink();
-    if (config) renderParticipant(config);
-    else {
-      showView(organizerView);
-      $('setupPanel').classList.remove('hidden');
-      $('resultsPanel').classList.add('hidden');
-      $('nameCount').textContent = '0 people';
+    $('inviteList').addEventListener('click', handleInviteAction);
+    $('copyAllBtn').addEventListener('click', copyAll);
+    $('newDrawBtn').addEventListener('click', resetDraw);
+    const envelope = parseInvitation();
+    if (location.hash.startsWith('#invite=')) {
+      if (envelope) renderParticipant(envelope); else showView(invalidView);
+    } else {
+      renderOrganizer();
     }
   }
   init();
